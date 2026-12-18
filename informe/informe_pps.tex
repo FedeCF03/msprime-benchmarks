@@ -1,0 +1,899 @@
+% Informe final de la PPS: perfilado y propuestas de optimización de msprime.
+% Se compila con pdflatex (dos pasadas, por el índice y las referencias):
+%   pdflatex informe_pps.tex && pdflatex informe_pps.tex
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-tabla,es-nodecimaldot,es-noshorthands]{babel}
+\spanishplainpercent
+\usepackage{lmodern}
+\usepackage{textcomp}
+\usepackage{amsmath}
+\usepackage{microtype}
+\DisableLigatures[<,>]{encoding = T1, family = tt*}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{tocloft}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
+\usetikzlibrary{arrows.meta,decorations.pathreplacing}
+
+% Paleta de colores de los gráficos y figuras
+\definecolor{azul}{HTML}{4C72B0}
+\definecolor{naranja}{HTML}{DD8452}
+\definecolor{verde}{HTML}{55A868}
+\definecolor{rojo}{HTML}{C44E52}
+\definecolor{violeta}{HTML}{8172B3}
+
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\cftsecnumwidth}{2em}
+\setlength{\cftsubsecnumwidth}{2.8em}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\arraystretch}{1.15}
+\captionsetup{font=small,labelfont=bf}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+% Títulos en versalitas, como en los informes de PPS del III-LIDI
+\titleformat{\section}{\centering\normalfont\Large\scshape}{\thesection.}{0.8em}{}
+\titleformat{\subsection}{\normalfont\large\scshape}{\thesubsection.}{0.8em}{}
+\titleformat{\subsubsection}{\normalfont\normalsize\bfseries}{\thesubsubsection.}{0.8em}{}
+\titlespacing*{\section}{0pt}{18pt}{10pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[R]{\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[R]{\thepage}\renewcommand{\headrulewidth}{0pt}}
+
+% Código en línea: imprime tal cual (guiones bajos, &, <, etc.)
+\DeclareRobustCommand{\cod}[1]{\texttt{\detokenize{#1}}}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  columns=fullflexible,
+  keepspaces=true,
+  frame=single,
+  framerule=0.4pt,
+  rulecolor=\color{black!30},
+  backgroundcolor=\color{black!3},
+  showstringspaces=false,
+  xleftmargin=4pt,
+  xrightmargin=4pt,
+}
+
+\pgfplotsset{
+  barras/.style={
+    ybar, bar width=8pt, width=\textwidth, height=6.2cm, ymin=0,
+    xtick={1,2,3,4,5,6}, xlabel={Caso}, enlarge x limits=0.1,
+    legend style={at={(0.5,-0.22)}, anchor=north, legend columns=-1, draw=none,
+      /tikz/every even column/.append style={column sep=10pt}},
+    /pgf/number format/use comma, ymajorgrids, grid style={black!12},
+    tick label style={font=\small}, label style={font=\small},
+  },
+}
+
+\begin{document}
+
+% ------------------------------------------------------------------
+% Ficha de la práctica
+\thispagestyle{empty}
+\noindent
+\begin{tabularx}{\textwidth}{@{}L@{}}
+\textbf{Alumno} \\
+Apellido y Nombres: Caltabiano Folino, Federico Enrique \\
+Nº de alumno: 23853/7 \\
+Teléfono: \\
+E-mail: fedecf03@gmail.com \\[8pt]
+\textbf{Práctica} \\
+Fecha: 3/11/2026 -- \\[8pt]
+\textbf{Profesor Coordinador} \\
+Apellido y Nombres: Dapoto, Sebastián \\
+Teléfono y horario para ser contactado: (0221) 4227707, de 8 a 16 hs \\
+E-mail: sdapoto@lidi.info.unlp.edu.ar \\[8pt]
+\textbf{Tutor de la Entidad} \\
+Apellido y Nombres: Rucci, Enzo \\
+Teléfono y horario para ser contactado: (0221) 4227707, de 8 a 16 hs \\
+E-mail: erucci@lidi.info.unlp.edu.ar \\[8pt]
+\textbf{Datos de la Empresa / Institución} \\
+Nombre: Instituto de Investigación en Informática LIDI (III-LIDI), Facultad de Informática, UNLP -- CIC \\
+Dirección y teléfono: Calle 50 y 120 s/n, 2.º piso, La Plata (1900), Buenos Aires, Argentina. (0221) 4227707 \\
+Página web: \url{https://weblidi.info.unlp.edu.ar} \\
+E-mail de las personas relacionadas con la PPS: erucci@lidi.info.unlp.edu.ar \\
+Lugar o sector de la entidad donde se realizó la PPS: Grupo de cómputo paralelo y distribuido \\
+\end{tabularx}
+
+\vspace{14pt}
+\noindent{\large\scshape Resumen}
+
+\noindent msprime es un simulador de genealogías basado en la teoría coalescente, muy utilizado en genética de poblaciones, con una interfaz en Python y un núcleo escrito en C. En esta PPS se perfiló msprime de manera sistemática sobre seis cargas de trabajo representativas, tomadas de los casos de prueba de \cod{mspar}, con el objetivo de identificar sus principales cuellos de botella y formular propuestas de optimización fundamentadas. El perfilado, realizado con \cod{perf} en el cluster del III-LIDI, mostró que en las cargas de muchas réplicas pequeñas una parte importante del tiempo se destina a reconstruir en cada réplica un árbol de Fenwick del que se usa solo una pequeña parte; en la carga de pocas réplicas grandes, en cambio, predominan los árboles AVL y el mapa de recombinación. A partir de este diagnóstico se formularon propuestas de optimización. Las acordadas con el tutor se evaluaron experimentalmente: evitar las llamadas vacías en la reconstrucción del árbol de Fenwick redujo el tiempo de ejecución entre 1,11x y 1,32x en el cluster en las cargas de muchas réplicas, con resultados idénticos a los del original; la optimización en tiempo de enlazado (LTO), sin cambios en el código, lo redujo entre 1,17x y 1,30x, y la combinación de ambas, entre 1,21x y 1,43x. También se analizó dónde podría aplicarse OpenMP: dentro de la simulación no resulta conveniente, y la opción más prometedora es simular las réplicas en paralelo.
+
+\vspace{10pt}
+\noindent Fecha de presentación:
+
+% ------------------------------------------------------------------
+% Portada
+\newpage
+\thispagestyle{empty}
+\begin{center}
+  {\large\scshape Facultad de Informática \textbar{} Facultad de Ingeniería\\[2pt]
+   Universidad Nacional de La Plata\par}
+  \vspace{0.6cm}
+  {\large\scshape Práctica Profesional Supervisada\par}
+  \vspace{3.5cm}
+  {\LARGE\bfseries Perfilado y Propuestas de Optimización\\[4pt]
+   de Performance para el Simulador\\[4pt]
+   de Coalescencia msprime\par}
+  \vspace{3.5cm}
+  {\large Federico Enrique Caltabiano Folino\par}
+  {23853/7\par}
+  \vspace{1.2cm}
+  {\large Tutor: Dr.\ Enzo Rucci\par}
+  {Profesor coordinador: Sebastián Dapoto\par}
+  \vfill
+  {\large \par}
+\end{center}
+
+\newpage
+\tableofcontents
+\newpage
+
+% ------------------------------------------------------------------
+\section{Lugar de Trabajo}
+\label{sec:lugar}
+
+\subsection{Antecedentes}
+
+El Instituto de Investigación en Informática LIDI (III-LIDI) es una unidad de investigación, desarrollo y transferencia que funciona en la Facultad de Informática de la Universidad Nacional de La Plata. Su origen se remonta a 1984, cuando se creó como Laboratorio de Computación dentro del Departamento de Matemática de la Facultad de Ciencias Exactas. Con la creación de la Facultad de Informática pasó a integrarla, y en 2003 fue aprobado como Instituto por el Consejo Académico de esa Facultad, decisión que el Consejo Superior de la Universidad ratificó en 2005. Forma parte del Sistema Nacional de Computación de Alto Desempeño (SNCAD) y, desde 2016, es Instituto Asociado a la Comisión de Investigaciones Científicas de la Provincia de Buenos Aires (CIC).
+% Verificar fechas y nombres con la información institucional del III-LIDI.
+
+\subsection{Objetivos}
+
+Entre los objetivos del III-LIDI se encuentran:
+\begin{itemize}
+  \item Desarrollar investigación en Informática, priorizando las áreas tecnológicas de mayor relevancia para el país.
+  \item Formar, actualizar y especializar recursos humanos en Informática.
+  \item Transferir a la sociedad los conocimientos y desarrollos generados en la Universidad.
+\end{itemize}
+
+\subsection{Organización}
+
+El III-LIDI está dirigido por una directora y un director adjunto, y cuenta con un consejo directivo y un consejo científico-tecnológico. Su actividad se organiza en líneas y grupos de investigación. La presente PPS se realizó en el grupo de cómputo paralelo y distribuido, cuyas líneas de trabajo incluyen el desarrollo y la optimización de aplicaciones sobre arquitecturas de alto desempeño. El trabajo fue dirigido por el Dr.\ Enzo Rucci, como tutor de la entidad, y coordinado por Sebastián Dapoto, como profesor coordinador.
+% Completar o ajustar con la estructura vigente del Instituto.
+
+% ------------------------------------------------------------------
+\section{Introducción}
+\label{sec:intro}
+
+La simulación de genealogías es una herramienta central en genética de poblaciones: permite contrastar modelos demográficos, estimar parámetros a partir de datos genéticos y validar métodos de inferencia. Muchos de estos usos requieren repetir la misma simulación miles o cientos de miles de veces (réplicas) o simular muestras muy grandes, por lo que el rendimiento del simulador incide directamente en el tiempo de análisis.
+
+msprime~\cite{kelleher2016,baumdicker2022} es uno de los simuladores coalescentes más utilizados. Ofrece una interfaz de alto nivel en Python, mientras que el núcleo de la simulación está escrito en C y los resultados se almacenan con la biblioteca tskit. Esta combinación hace que el costo de una simulación se reparta entre código Python, código C de msprime y código de tskit, en proporciones que dependen de la carga de trabajo.
+
+El objetivo general de esta PPS, según el plan de trabajo aprobado, fue explorar oportunidades de optimización de performance en msprime mediante la aplicación sistemática de herramientas de perfilado sobre un conjunto de cargas de trabajo representativas, con el fin de identificar los principales cuellos de botella computacionales y formular un diagnóstico técnico fundamentado que sirva de base para futuras líneas de optimización. Los objetivos específicos fueron:
+\begin{itemize}
+  \item Comprender la arquitectura de msprime (API de Python, núcleo en C y relación con tskit) y los modelos de simulación que soporta.
+  \item Adquirir competencias en el uso de herramientas de perfilado a nivel de Python y de código nativo.
+  \item Diseñar un conjunto de cargas de trabajo representativas de los usos típicos de msprime.
+  \item Ejecutar el perfilado sistemático bajo dichas cargas y recolectar métricas de tiempo de CPU, uso de memoria y distribución de llamadas.
+  \item Identificar los componentes que concentran el mayor costo computacional y diagnosticar sus causas.
+  \item Formular propuestas de optimización fundamentadas, evaluando su factibilidad e impacto esperado, sin necesariamente implementarlas.
+  \item Documentar el proceso y los resultados en un informe técnico.
+\end{itemize}
+
+El plan se organizó en siete bloques: familiarización y marco teórico, aprendizaje y evaluación de herramientas de perfilado, diseño de cargas de trabajo, ejecución del perfilado, análisis y diagnóstico, propuestas de optimización, y documentación. En acuerdo con el tutor, algunas de las propuestas se evaluaron experimentalmente sobre copias de msprime compiladas desde el código fuente, sin modificar la instalación original.
+
+El resto del informe se organiza de la siguiente manera. La sección~\ref{sec:marco} presenta el marco referencial: la simulación coalescente, la arquitectura de msprime, las herramientas de perfilado y las técnicas de optimización consideradas. La sección~\ref{sec:metodo} describe las cargas de trabajo, su validación, el entorno experimental y el procedimiento de medición. La sección~\ref{sec:perfil} presenta los resultados del perfilado y el diagnóstico de los cuellos de botella. La sección~\ref{sec:propuestas} desarrolla las propuestas de optimización y los resultados de las que se evaluaron. Por último, la sección~\ref{sec:conclusiones} resume las conclusiones.
+
+% ------------------------------------------------------------------
+\section{Marco Referencial}
+\label{sec:marco}
+
+\subsection{Teoría coalescente y algoritmo de Hudson}
+
+La teoría coalescente describe la genealogía de una muestra de secuencias recorriendo el tiempo hacia atrás: los linajes de la muestra se van fusionando (coalescen) en ancestros comunes hasta llegar al ancestro común más reciente (MRCA). Con recombinación, distintas regiones de la secuencia pueden tener historias distintas, y la genealogía completa se representa con un grafo de recombinación ancestral (ARG).
+
+msprime utiliza el algoritmo exacto de Hudson~\cite{hudson2002,kelleher2016}: avanza hacia atrás en el tiempo y sigue solamente los segmentos que contienen material genético de la muestra, es decir, la parte del ARG que efectivamente aporta a la genealogía. A diferencia de las aproximaciones markovianas (SMC), que pierden el ligamiento de largo alcance, el algoritmo exacto conserva toda la información y, gracias a esa restricción, escala bien con muestras grandes. Los conceptos principales se resumen en la Tabla~\ref{tab:terminos}.
+
+\begin{table}[H]
+  \centering
+  \caption{Conceptos de la simulación coalescente utilizados en el informe.}
+  \label{tab:terminos}
+  \small
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.8cm}L}
+    \toprule
+    Concepto & Descripción \\
+    \midrule
+    Réplica & Una simulación completa e independiente con los mismos parámetros. Produce una genealogía (\emph{tree sequence}) distinta cada vez. \\
+    Evento & Un paso de la simulación dentro de una réplica: coalescencia, recombinación, migración o un evento demográfico. \\
+    Recombinación & Mezcla del material genético de los dos progenitores; distintas partes de la secuencia pasan a tener historias distintas. \\
+    Evento de ancestro común & Dos linajes llegan al mismo ancestro. Si sus segmentos no se solapan, no hay coalescencia: solo comparten individuo. \\
+    Coalescencia marginal & Fusión efectiva de dos linajes, que ocurre únicamente donde sus segmentos se solapan. \\
+    Intervalo $[l, r)$ & Tramo del genoma que incluye la posición $l$ y excluye la $r$. \\
+    \emph{Tree sequence} & Representación compacta de todos los árboles marginales a lo largo de la secuencia, mediante tablas de nodos y aristas. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\textbf{Réplicas y eventos.} En la simulación conviene distinguir dos niveles. Una \emph{réplica} es una simulación completa e independiente: con el parámetro \cod{num_replicates} se repite muchas veces la misma configuración (poblaciones, tasas y demografía), y cada réplica produce una genealogía distinta, sobre la que luego se calculan estadísticos como medias y desvíos. Un \emph{evento} es cada paso dentro de una réplica: el algoritmo sortea el tiempo hasta el próximo evento y su tipo (una coalescencia, una recombinación, una migración o un evento demográfico, como un cambio de tamaño o la unión de dos poblaciones), lo aplica y repite hasta que todos los linajes alcanzan un ancestro común. En las cargas de este trabajo, una réplica del caso 1 tiene unos 172 eventos, y una del caso 6, unos 170\,000. Cada evento depende del estado que dejó el anterior, mientras que las réplicas son independientes entre sí; esta diferencia es central para analizar dónde puede aplicarse paralelismo (sección~\ref{sec:prop-openmp}).
+
+\subsection{msprime y su arquitectura}
+
+msprime se organiza en tres capas:
+\begin{itemize}
+  \item \textbf{La interfaz en Python} (\cod{msprime.sim_ancestry}, el modelo demográfico, las tasas de recombinación). Cuando se piden varias réplicas, devuelve un generador: para cada réplica ejecuta la simulación, copia las tablas resultantes a tskit, construye la \emph{tree sequence} y, después de entregarla, reinicia el simulador para la réplica siguiente.
+  \item \textbf{La extensión en C} (\cod{_msprime}), que expone a Python la clase \cod{Simulator} y traduce los parámetros a la biblioteca en C.
+  \item \textbf{La biblioteca en C} (\cod{lib/}), que implementa la simulación: el bucle de eventos (\cod{msprime.c}), árboles AVL para los linajes y los puntos de recombinación (\cod{avl.c}), árboles de Fenwick para sortear posiciones según su masa de recombinación (\cod{fenwick.c}), reservas de memoria por bloques (\cod{object_heap.c}) y el mapa de tasas de recombinación (\cod{rate_map.c}). Los números aleatorios provienen de la biblioteca GSL.
+\end{itemize}
+Los resultados se almacenan con tskit, una biblioteca en C con interfaz en Python que representa la genealogía como tablas de nodos y aristas: la \emph{tree sequence}, introducida junto con msprime~\cite{kelleher2016} y que sus autores señalan como una de las razones principales de su rendimiento~\cite{baumdicker2022}.
+
+Un componente relevante para este trabajo es el \textbf{árbol de Fenwick}~\cite{fenwick1994}, una estructura que mantiene sumas acumuladas y permite actualizar un valor y buscar por suma acumulada en tiempo logarítmico.
+
+\subsection{Herramientas de perfilado}
+\label{sec:herramientas}
+
+Las herramientas de perfilado se dividen en dos grandes familias. Las de \textbf{muestreo} interrumpen el programa periódicamente y registran dónde está ejecutando, con un costo bajo y una visión estadística del tiempo. Las de \textbf{instrumentación} registran cada llamada o cada instrucción, con resultados exactos pero con un costo mucho mayor. Durante el bloque 2 del plan se evaluaron las siguientes:
+\begin{itemize}
+  \item \textbf{\cod{perf}}~\cite{perf}, la herramienta de perfilado de Linux. \cod{perf record} muestrea el programa y registra la pila de llamadas; \cod{perf report} resume en qué funciones (y en qué instrucciones) se concentra el tiempo; \cod{perf stat} lee los contadores de hardware del procesador: ciclos, instrucciones, referencias y fallos de caché, saltos y fallos de página. De los contadores se obtiene el IPC (instrucciones por ciclo).
+  \item \textbf{cProfile}, el perfilador determinista de Python, que registra cada llamada a función. Se probó para separar el tiempo de la capa de Python del tiempo dentro de la extensión en C, pero infla de manera considerable el costo del código Python, por lo que sus resultados solo sirven como proporciones.
+  \item \textbf{py-spy}, que muestrea el código Python sin modificarlo. No aportó información adicional a la de cProfile y \cod{perf}, por lo que se descartó.
+\end{itemize}
+
+Finalmente se optó principalmente por \cod{perf}: muestrea el programa completo (el intérprete de Python, la extensión en C y las bibliotecas que usa) con un costo bajo, muestra tanto las funciones como las instrucciones donde se concentra el tiempo, y lee los contadores de hardware del procesador. cProfile se usó solo como complemento en las primeras pruebas, para dimensionar el peso de la capa de Python. Todos los resultados que se presentan en este informe se obtuvieron con \cod{perf}.
+
+\subsection{Técnicas de optimización consideradas}
+
+\textbf{Evitar trabajo sin efecto.} Cuando una función no hace nada para ciertos valores de entrada (por ejemplo, sumar cero), conviene comprobar esa condición antes de llamarla, en el lugar de la llamada. Así se evita el costo de la llamada (pasar los argumentos, saltar a la función, comparar y retornar), que se vuelve importante dentro de un bucle que se repite millones de veces. Es una alternativa en el código fuente al \emph{inlining}: cuando el compilador no puede integrar la función, la comprobación explícita logra un efecto similar. En este trabajo se aplicó a la reconstrucción del árbol de Fenwick (sección~\ref{sec:prop-if}).
+
+\textbf{Optimizaciones del compilador.} La técnica de \emph{inlining} reemplaza una llamada a función por el cuerpo de la función, eliminando el costo de la llamada y habilitando otras optimizaciones. En una biblioteca compartida compilada con \cod{-fPIC}, GCC supone que una función exportada podría ser reemplazada al cargar la biblioteca (\emph{interposición semántica}) y no la integra; las llamadas pasan por la PLT, la tabla que permite ese reemplazo. La opción \cod{-fno-semantic-interposition} elimina esa suposición. La \textbf{optimización en tiempo de enlazado} (LTO)~\cite{gcclto} posterga la generación de código hasta el enlazado, de modo que el compilador puede optimizar entre archivos distintos.
+
+\textbf{Paralelismo con OpenMP.} OpenMP~\cite{openmp} permite paralelizar regiones de código en memoria compartida mediante directivas, con un modelo de \emph{fork-join}: al entrar en una región paralela se activa un equipo de hilos y al salir se sincronizan. Abrir y cerrar una región tiene un costo fijo, por lo que solo conviene paralelizar trabajo de granularidad suficiente. La ganancia máxima está acotada por la ley de Amdahl~\cite{amdahl1967}: si una fracción $p$ del tiempo es paralelizable, la aceleración con $n$ hilos es a lo sumo
+\[
+  S(n) = \frac{1}{(1-p) + p/n}.
+\]
+
+\textbf{Transformaciones aritméticas.} Para enteros sin signo, el resto de la división por una potencia de dos equivale a un AND con una máscara (\texttt{x \% 2} y \cod{x & 1}), y la multiplicación por una potencia de dos equivale a un corrimiento (\cod{x * 2} y \cod{x << 1}). El estándar de C permite al compilador generar cualquier código con el mismo resultado observable (regla \emph{as-if})~\cite{c11}.
+
+% ------------------------------------------------------------------
+\section{Metodología}
+\label{sec:metodo}
+
+\subsection{Las cargas de trabajo: los casos de prueba de mspar}
+\label{sec:casos}
+
+Las cargas de trabajo se tomaron de los casos de prueba de \cod{mspar}~\cite{montemuino2014,mspar}, una versión paralela de \cod{ms}~\cite{hudson2002} implementada con MPI en la que un proceso maestro reparte las réplicas entre procesos trabajadores a medida que estos se liberan (planificación bajo demanda).
+
+Se eligieron estos casos porque son las cargas de referencia ya utilizadas para evaluar un simulador paralelo, cubren desde escenarios livianos hasta escenarios de alto costo, incluyen distintas estructuras demográficas (varias poblaciones, migración, cambios de tamaño y uniones) y están definidos por líneas de comandos concretas, lo que los hace reproducibles. Como \cod{mspar} acepta la misma línea de comandos que \cod{ms}, llevarlos a msprime equivale a traducir parámetros de \cod{ms}. La Tabla~\ref{tab:mspar} muestra los comandos originales.
+
+\begin{table}[H]
+  \centering
+  \caption{Líneas de comandos de \cod{ms} de los casos de prueba de \cod{mspar}. Todas incluyen además \cod{-seeds 40328 19150 54118}.}
+  \label{tab:mspar}
+  \small
+  \begin{tabularx}{\textwidth}{cL}
+    \toprule
+    Caso & Comando de \cod{ms} \\
+    \midrule
+    1 & \cod{10 100000 -t 10 -r 10 100000 -I 2 2 8 -eN 0.4 10.01 -eN 1 0.01 -en 0.25 2 0.2 -ej 3 2 1 -T -L} \\
+    2 & \cod{15 20000 -t 10 -r 10 100000 -I 3 10 4 1 -ma x 5.0 5.0 5.0 x 5.0 5.0 5.0 x -eN 0.8 15 -ej .7 2 1 -ej 1 3 1 -T -L} \\
+    3 & \cod{15 100000 -t 10 -r 10 100000 -I 3 10 4 1 -ma x 1.0 2.0 3.0 x 4.0 5.0 6.0 x -eN 1 .1 -eN 3 10 -ej .7 2 1 -ej 4 3 1 -T -L} \\
+    4 & \cod{4 100000 -t 10 -r 10 100000 -I 2 2 2 5.0 -T} \\
+    5 & \cod{4 100000 -t 10 -r 10 100000 -I 2 2 2 -ma x 10.0 5.0 x -T} \\
+    6 & \cod{20 50 -t 1000 -r 2000 100000} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Los dos primeros números son el tamaño de muestra y la cantidad de réplicas. Los casos 1 a 3 piden además los árboles y el T\textsubscript{MRCA} de cada réplica (\cod{-T -L}), y los casos 4 y 5 los árboles (\cod{-T}); en msprime esa información se obtiene directamente de la \emph{tree sequence}.
+
+\begin{table}[H]
+  \centering
+  \caption{Las seis cargas de trabajo.}
+  \label{tab:casos}
+  \small
+  \begin{tabularx}{\textwidth}{cLccc}
+    \toprule
+    Caso & Escenario & Muestras & Réplicas & $\rho$ \\
+    \midrule
+    1 & 2 poblaciones, cambios de tamaño y unión & 10 & 100\,000 & 10 \\
+    2 & 3 poblaciones, matriz de migración, uniones y cambio de tamaño & 15 & 20\,000 & 10 \\
+    3 & 3 poblaciones, migración, dos cambios de tamaño y dos uniones & 15 & 100\,000 & 10 \\
+    4 & 2 poblaciones, migración simétrica & 4 & 100\,000 & 10 \\
+    5 & 2 poblaciones, migración asimétrica & 4 & 100\,000 & 10 \\
+    6 & Una población, sin estructura & 20 & 50 & 2000 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Conversión de los parámetros a msprime}
+\label{sec:conversion}
+
+La traducción se realizó siguiendo la documentación de msprime~\cite{msprimedocs}, en particular la guía para usuarios de otros simuladores. La diferencia principal está en las unidades. \cod{ms} expresa todo en unidades coalescentes, relativas a un tamaño de población de referencia $N_0$: el tiempo se mide en unidades de $4N_0$ generaciones, las tasas se dan escaladas ($\rho = 4N_0 r L$, $M = 4N_0 m$) y los tamaños de población, como múltiplos de $N_0$. msprime, en cambio, trabaja con tiempos en generaciones, tamaños en individuos y tasas por par de bases y por generación.
+
+\begin{table}[H]
+  \centering
+  \caption{Traducción de los parámetros de \cod{ms} a msprime, con $N_e = 1$ y $\mathit{SCALE} = 4N_e$.}
+  \label{tab:traduccion}
+  \small
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{6.2cm}L}
+    \toprule
+    \cod{ms} & msprime & Significado \\
+    \midrule
+    \cod{nsam} & \cod{samples}, con \cod{ploidy=1} & Genomas muestreados \\
+    \cod{nreps} & \cod{num_replicates} & Simulaciones independientes \\
+    \cod{nsites} ($L$) & \cod{sequence_length} & Largo de la secuencia \\
+    \cod{-r} $\rho$ $L$ & \cod{recombination_rate} $= \rho / (\mathit{SCALE} \cdot L)$ & Recombinación por par de bases \\
+    \cod{-t} $\theta$ & No se simula & Mutaciones \\
+    \cod{-seeds a b c} & \cod{random_seed} & Semilla \\
+    \cod{-I npop n1 ... [M]} & \cod{add_population} por población, \cod{samples} por población y, si hay $M$, migración simétrica & Poblaciones, muestras y modelo de islas \\
+    \cod{-ma} & \cod{set_migration_rate} $= M_{ij} / \mathit{SCALE}$ & Matriz de migración \\
+    \cod{-eN t x} & \cod{add_population_parameters_change} en cada población activa, con tiempo $\mathit{SCALE} \cdot t$ y tamaño $2N_e x$ & Cambio de tamaño de todas las poblaciones \\
+    \cod{-en t i x} & lo mismo, solo en la población $i$ & Cambio de tamaño de una población \\
+    \cod{-ej t i j} & \cod{add_population_split}, con tiempo $\mathit{SCALE} \cdot t$, \cod{derived=[i]} y \cod{ancestral=j} & Unión de poblaciones \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\textbf{Semillas.} \cod{ms} recibe tres semillas y msprime una sola. Se combinan con la misma función que usa \cod{mspms}: un hash MD5 de las tres semillas, reducido a 32 bits.
+
+La traducción de los seis casos quedó implementada en \cod{ms_sim.py}. Para ejecutar las cargas de forma reproducible se desarrollaron además los siguientes scripts, disponibles en el repositorio del trabajo~\cite{repo}:
+\begin{itemize}
+  \item \cod{ms_sim.py}: implementa los seis casos en msprime e informa la media y el desvío del T\textsubscript{MRCA} y del número de árboles.
+  \item \cod{run_cases.sh}: ejecuta los casos de a uno y acumula la salida en un registro por caso.
+  \item \cod{mspms_cases.py}: ejecuta los mismos casos con \cod{mspms} para validar la traducción (sección~\ref{sec:validacion}).
+  \item \cod{profile_perf.sh} y \cod{profile_cprofile.sh}: perfilan cada caso con \cod{perf} y cProfile.
+\end{itemize}
+
+\subsection{Verificación de la traducción}
+\label{sec:validacion}
+
+Para verificar que la traducción reproduce los modelos originales se compararon los resultados de msprime con los de \cod{mspms}, el clon de \cod{ms} incluido en msprime. \cod{mspms} recibe exactamente la misma línea de comandos que \cod{ms}, realiza su propia conversión de parámetros e imprime la salida en el formato de \cod{ms}, incluidos los árboles en formato Newick. Al ejecutarlo con los comandos originales de cada caso se obtiene una referencia independiente de la conversión manual.
+
+\textbf{Estadísticos.} Se compararon dos estadísticos por réplica, elegidos porque cada uno valida una parte distinta de la traducción:
+\begin{itemize}
+  \item \textbf{T\textsubscript{MRCA} de las dos primeras muestras en el primer árbol}, que depende de la escala de tiempo y de toda la demografía: tamaños, migración y uniones. En msprime se obtiene con \cod{ts.first().tmrca(s[0], s[1])}; en \cod{mspms}, como la altura del ancestro común de las hojas 1 y 2 del primer árbol Newick, multiplicada por $\mathit{SCALE}$ para pasarla a generaciones.
+  \item \textbf{Número de árboles marginales}, que depende de la tasa de recombinación. En msprime es \cod{ts.num_trees}; en \cod{mspms}, la cantidad de árboles Newick de la réplica.
+\end{itemize}
+
+\textbf{Procedimiento.} El script \cod{mspms_cases.py} ejecuta \cod{mspms} con los argumentos originales de cada caso, más \cod{-T} para imprimir los árboles; lee la salida a medida que se genera, analiza el primer árbol de cada réplica con la biblioteca DendroPy y calcula los dos estadísticos. Del lado de msprime, \cod{ms_sim.py} calcula los mismos estadísticos sobre las mismas réplicas. Como ambos simuladores consumen los números aleatorios de forma distinta, las réplicas no coinciden una a una, y la comparación es estadística: se comparan la media y el desvío sobre todas las réplicas, y la diferencia de medias se expresa en errores estándar de la diferencia.
+
+\textbf{Resultados.} Las Tablas~\ref{tab:valtmrca} y~\ref{tab:valarboles} muestran la comparación. Los tiempos están en generaciones con $N_e = 1$.
+
+\begin{table}[H]
+  \centering
+  \caption{T\textsubscript{MRCA}: msprime frente a \cod{mspms} (media $\pm$ desvío).}
+  \label{tab:valtmrca}
+  \small
+  \begin{tabular}{ccccc}
+    \toprule
+    Caso & msprime & \cod{mspms} & Diferencia & En errores estándar \\
+    \midrule
+    1 & 2,1308 $\pm$ 1,6483 & 2,1314 $\pm$ 1,6493 & $-$0,0006 & $-$0,08 \\
+    2 & 19,1993 $\pm$ 27,3917 & 19,3148 $\pm$ 27,6357 & $-$0,1155 & $-$0,42 \\
+    3 & 2,6860 $\pm$ 1,7955 & 2,6850 $\pm$ 1,7916 & +0,0010 & +0,12 \\
+    4 & 4,0240 $\pm$ 4,1986 & 3,9959 $\pm$ 4,1806 & +0,0281 & +1,50 \\
+    5 & 3,7171 $\pm$ 3,7445 & 3,7300 $\pm$ 3,7363 & $-$0,0129 & $-$0,77 \\
+    6 & 2,1997 $\pm$ 2,2912 & 1,9242 $\pm$ 1,8994 & +0,2755 & +0,65 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Número de árboles: msprime frente a \cod{mspms}, contando en \cod{mspms} solo los árboles distintos del anterior (media $\pm$ desvío).}
+  \label{tab:valarboles}
+  \small
+  \begin{tabular}{ccccc}
+    \toprule
+    Caso & msprime & \cod{mspms} & Diferencia & En errores estándar \\
+    \midrule
+    1 & 22,27 $\pm$ 7,02 & 22,22 $\pm$ 7,02 & +0,05 & +1,59 \\
+    2 & 209,14 $\pm$ 40,95 & 209,23 $\pm$ 41,56 & $-$0,09 & $-$0,22 \\
+    3 & 45,70 $\pm$ 8,96 & 45,82 $\pm$ 8,94 & $-$0,12 & $-$3,00 \\
+    4 & 28,23 $\pm$ 9,28 & 28,12 $\pm$ 9,24 & +0,11 & +2,66 \\
+    5 & 25,75 $\pm$ 8,77 & 25,77 $\pm$ 8,81 & $-$0,02 & $-$0,51 \\
+    6 & 5653,30 $\pm$ 182,89 & 5623,56 $\pm$ 191,56 & +29,74 & +0,79 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{El T\textsubscript{MRCA} coincide en los seis casos}, con diferencias de menos de 1,5 errores estándar. Esto indica que la escala de tiempo y la demografía están bien traducidas. El caso 6 tiene solo 50 réplicas, por lo que su diferencia absoluta es mayor, pero en errores estándar es de las más chicas.
+  \item \textbf{El número de árboles difiere en menos del 0,4\,\% en todos los casos.} En los casos 1, 2, 5 y 6 las diferencias son menores a 1,6 errores estándar. En los casos 3 y 4 alcanzan 3,0 y 2,7 errores estándar: con 100\,000 réplicas la comparación detecta diferencias muy pequeñas, y estas dos quedan como un punto a revisar con otras semillas.
+\end{itemize}
+
+En conjunto, la coincidencia del T\textsubscript{MRCA} en todos los casos y la diferencia relativa mínima en el número de árboles permiten considerar correcta la traducción de los seis casos.
+
+\subsection{Entorno experimental}
+\label{sec:entorno}
+
+Las mediciones se realizaron en el nodo hexa3 del cluster del III-LIDI (Tabla~\ref{tab:entornos}). Las pruebas preliminares, hechas en una computadora personal, mostraron que el tiempo de ejecución variaba según la carga de la máquina; por eso todos los resultados que se presentan se obtuvieron en un nodo dedicado del cluster.
+
+\begin{table}[H]
+  \centering
+  \caption{Entorno de ejecución: nodo hexa3 del cluster del III-LIDI.}
+  \label{tab:entornos}
+  \small
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.6cm}L}
+    \toprule
+    Componente & Detalle \\
+    \midrule
+    Procesador & AMD Ryzen 9 9950X3D, 16 núcleos sin SMT, hasta 5,76 GHz \\
+    Caché & L2 de 1 MB por núcleo; L3 de 128 MB en dos bloques de 8 núcleos \\
+    Memoria & 29 GB \\
+    Sistema & Ubuntu 26.04.1, kernel 7.0 \\
+    Compilador & GCC \\
+    Software & Python 3.14.4, msprime 1.4.4, tskit 1.0.3, numpy 2.5.4, GSL 2.8, \cod{perf} 7.0.14 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Los trabajos se ejecutaron a través del gestor SLURM, reservando el nodo completo (\cod{--exclusive}) y fijando siempre el mismo nodo, de modo que todas las mediciones se hicieran sobre el mismo hardware. Como el usuario del cluster no tiene permisos de administrador, el entorno se armó en la carpeta de trabajo: un entorno virtual de Python, la GSL compilada desde el código fuente, el código fuente de msprime 1.4.4 de PyPI (verificado con su suma SHA-256) y los encabezados de desarrollo de Python extraídos de los paquetes de la distribución.
+
+\textbf{Copias de msprime.} Cada cambio se evaluó en una copia aparte de msprime 1.4.4, compilada desde el código fuente y seleccionada con la variable \cod{PYTHONPATH}, sin modificar la instalación original. Las copias se compilaron con las mismas opciones que el paquete oficial (\cod{-O3 -DNDEBUG -fno-strict-overflow}). En el cluster se compararon tres versiones:
+\begin{itemize}
+  \item \cod{pip}: msprime instalado con \cod{pip}, el paquete ya compilado que distribuyen los desarrolladores de msprime.
+  \item \cod{base_O3}: el mismo código, sin cambios, compilado en el cluster.
+  \item \cod{if_O3}: \cod{base_O3} con el cambio de la sección~\ref{sec:prop-if}.
+\end{itemize}
+La comparación entre \cod{if_O3} y \cod{base_O3} aísla el efecto del cambio, ya que ambas comparten compilador y opciones; la comparación con \cod{pip} incluye además el efecto del compilador. Para evaluar las optimizaciones del compilador (sección~\ref{sec:prop-lto}) se compilaron además, con el mismo código y el mismo compilador, las copias \cod{lto_O3} (con LTO), \cod{if_lto_O3} (con el cambio y LTO) y las cuatro equivalentes con \cod{-O2} en lugar de \cod{-O3}: \cod{base_O2}, \cod{if_O2}, \cod{lto_O2} e \cod{if_lto_O2}.
+
+\subsection{Procedimiento de medición}
+
+\begin{itemize}
+  \item \textbf{Perfilado con \cod{perf}.} Para cada caso se ejecutó \cod{perf record} (muestreo a 99 Hz con pila de llamadas) sobre \cod{perf stat} con tres repeticiones, de modo que una misma ejecución produce los contadores (media y desvío de las tres corridas) y la distribución del tiempo por función.
+  \item \textbf{Tiempos sin muestreo.} Para comparar las copias sin el costo de \cod{perf record}, cada caso se ejecutó tres veces con cada copia en rondas intercaladas (en cada ronda, cada caso con todas las copias), registrando el tiempo de reloj y las instrucciones y ciclos de usuario con \cod{perf stat}. Se informa la mediana de las tres rondas. Así, una variación pasajera del nodo afecta a todas las copias por igual.
+  \item \textbf{Métricas.} Se registraron el tiempo de reloj (media y desvío de las tres corridas) y los contadores de hardware: ciclos, instrucciones, referencias y fallos de caché, saltos y fallos de página.
+\end{itemize}
+
+% ------------------------------------------------------------------
+\section{Resultados del Perfilado y Diagnóstico}
+\label{sec:perfil}
+
+\subsection{Perfil del código original}
+\label{sec:perfilcluster}
+
+La Tabla~\ref{tab:perfpip} resume los contadores de \cod{perf stat} del paquete oficial (\cod{pip}) en hexa3. En la mayoría de los casos las tres repeticiones variaron menos de 0,1 s; en los casos 3 y 5, alrededor de 0,8 s.
+
+\begin{table}[H]
+  \centering
+  \caption{\cod{perf stat} del paquete oficial en hexa3 (media de 3 corridas). Los fallos de caché, como porcentaje de las referencias a caché.}
+  \label{tab:perfpip}
+  \small
+  \begin{tabular}{cccccc}
+    \toprule
+    Caso & Tiempo (s) & Instrucciones (G) & IPC & Fallos de caché & Fallos de página \\
+    \midrule
+    1 & 17,85 $\pm$ 0,04 & 237,6 & 2,34 & 12,2\,\% & 13\,771 \\
+    2 & 17,49 $\pm$ 0,08 & 195,0 & 1,96 & 11,9\,\% & 10\,961 \\
+    3 & 24,94 $\pm$ 0,83 & 292,7 & 2,06 & 13,8\,\% & 13\,846 \\
+    4 & 18,85 $\pm$ 0,04 & 243,9 & 2,27 & 12,2\,\% & 13\,722 \\
+    5 & 19,06 $\pm$ 0,81 & 238,8 & 2,20 & 11,8\,\% & 13\,785 \\
+    6 & 3,36 $\pm$ 0,02 & 33,3 & 1,75 & 2,5\,\% & 12\,501 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+La Tabla~\ref{tab:bibliotecas} muestra cómo se reparte el tiempo propio entre las bibliotecas que intervienen, según \cod{perf report}. En los casos de muchas réplicas pequeñas, alrededor de dos tercios del tiempo se pasa en la biblioteca de msprime, y el intérprete de Python, tskit y numpy suman entre el 7 y el 18\,\%. En el caso 6, con pocas réplicas grandes, la simulación en C concentra el 85\,\% del tiempo y la capa de Python, menos del 2\,\%.
+
+\begin{table}[H]
+  \centering
+  \caption{Tiempo propio por biblioteca del paquete oficial en hexa3.}
+  \label{tab:bibliotecas}
+  \small
+  \begin{tabular}{cccccc}
+    \toprule
+    Caso & msprime (C) & libc & Intérprete de Python & tskit y numpy & GSL y libm \\
+    \midrule
+    1 & 65,1\,\% & 13,4\,\% & 12,2\,\% & 6,2\,\% & 2,7\,\% \\
+    2 & 74,0\,\% & 10,2\,\% & 3,6\,\% & 3,2\,\% & 8,7\,\% \\
+    3 & 64,8\,\% & 14,3\,\% & 8,2\,\% & 5,5\,\% & 7,0\,\% \\
+    4 & 64,4\,\% & 12,4\,\% & 12,0\,\% & 5,7\,\% & 5,3\,\% \\
+    5 & 65,3\,\% & 10,9\,\% & 11,9\,\% & 6,3\,\% & 5,2\,\% \\
+    6 & 84,6\,\% & 4,2\,\% & 1,2\,\% & 0,2\,\% & 8,9\,\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Dentro de cada biblioteca, la distribución del tiempo propio por función es la siguiente:
+\begin{itemize}
+  \item \textbf{Caso 1:} el árbol de Fenwick concentra alrededor del 45\,\% del tiempo: 26,1\,\% en \cod{fenwick_rebuild}, 10,7\,\% en la entrada de la PLT de \cod{fenwick_increment} y 8,2\,\% en \cod{fenwick_increment}. Los casos 2 a 5 muestran el mismo patrón, en distinta proporción.
+  \item \textbf{Caso 6:} predominan los árboles AVL (\cod{avl_rebalance} 17,1\,\% y \cod{avl_search_closest} 9,9\,\%), seguidos por \cod{rate_map_position_to_mass} (7,2\,\%) y \cod{msp_merge_two_ancestors} (7,0\,\%). El árbol de Fenwick tiene un peso menor.
+\end{itemize}
+En el cluster, las funciones de la biblioteca estándar de C y de la biblioteca matemática aparecen sin nombre, porque el sistema no incluye sus símbolos.
+
+\subsection{Diagnóstico}
+\label{sec:diagnostico}
+
+\textbf{Los cuellos de botella dependen del tipo de carga.} Los casos 1 a 5, de muchas réplicas pequeñas, comparten el mismo perfil: dominan el árbol de Fenwick, la inicialización de memoria en cada réplica y la capa de Python. El caso 6, de pocas réplicas grandes, se concentra en la simulación propiamente dicha: los árboles AVL, el mapa de recombinación y la fusión de linajes.
+
+\textbf{El árbol de Fenwick en las réplicas pequeñas.} En el caso 1, el árbol de Fenwick concentra alrededor del 45\,\% del tiempo, repartido entre \cod{fenwick_rebuild} y \cod{fenwick_increment}. Según el código, \cod{fenwick_increment} retorna sin modificar el árbol cuando el valor a sumar es cero, y eso es lo que ocurre casi siempre durante la reconstrucción, cuyo bucle es el siguiente:
+\begin{lstlisting}[language=C]
+for (j = 1; j <= self->size; j++) {
+    value = self->values[j];
+    self->values[j] = 0;
+    fenwick_increment(self, j, value);
+}
+\end{lstlisting}
+
+% ------------------------------------------------------------------
+\section{Propuestas de Optimización}
+\label{sec:propuestas}
+
+A partir del diagnóstico se formularon propuestas de optimización. Para cada una se describe qué cambia, qué cuello de botella ataca, su impacto esperado y su factibilidad. En acuerdo con el tutor, se evaluaron experimentalmente en el cluster el cambio en el árbol de Fenwick (sección~\ref{sec:prop-if}) y las optimizaciones del compilador (sección~\ref{sec:prop-lto}), y se analizó una transformación aritmética sugerida por el tutor (sección~\ref{sec:prop-mod}). La paralelización con OpenMP (sección~\ref{sec:prop-openmp}) se presenta como propuesta.
+
+\subsection{Evitar las llamadas vacías en la reconstrucción del árbol de Fenwick}
+\label{sec:prop-if}
+
+\textbf{Propuesta.} Llamar a \cod{fenwick_increment} solo cuando el valor es distinto de cero:
+\begin{lstlisting}
+     for (j = 1; j <= self->size; j++) {
+         value = self->values[j];
+-        self->values[j] = 0;
+-        fenwick_increment(self, j, value);
++        if (value != 0) {
++            self->values[j] = 0;
++            fenwick_increment(self, j, value);
++        }
+     }
+\end{lstlisting}
+El comportamiento es idéntico: cuando el valor es cero, el código original escribía un cero donde ya había un cero y \cod{fenwick_increment} retornaba sin modificar el árbol. Otras dos alternativas atacan la misma causa: compilar con \cod{-fno-semantic-interposition} para permitir el \emph{inlining}, y forzar el \emph{inlining} con una copia \cod{static inline} de la función. Se eligió el \cod{if} por ser el cambio más simple.
+
+\textbf{Resultados.} La Tabla~\ref{tab:ifcluster} y la Figura~\ref{fig:ifcluster} muestran los tiempos en hexa3. La ganancia del cambio corresponde a la comparación entre \cod{if_O3} y \cod{base_O3}: entre 1,11x y 1,38x en los casos 1 a 5, sin cambios en el caso 6, que casi no realiza reconstrucciones. La copia \cod{base_O3} resultó entre un 4 y un 12\,\% más rápida que el paquete oficial aunque ejecuta alrededor de un 10\,\% más de instrucciones, con un IPC mayor (2,76 frente a 2,34 en el caso 1); la diferencia se debe al compilador (sección~\ref{sec:pip}). En el caso 1, el cambio elimina 72\,200 millones de instrucciones respecto de \cod{base_O3}. La medición sin el muestreo de \cod{perf}, con las copias intercaladas (Tabla~\ref{tab:ltocluster}), da valores consistentes: entre 1,11x y 1,32x en los casos 1 a 5, y 1,02x en el caso 6.
+
+La sección~\ref{sec:pip} explica por qué \cod{base_O3} es más rápida que el paquete de \cod{pip} sin cambiar una sola línea del código.
+
+\begin{table}[H]
+  \centering
+  \caption{El cambio en hexa3, medido durante el perfilado (media de 3 corridas de \cod{perf stat}).}
+  \label{tab:ifcluster}
+  \small
+  \begin{tabular}{ccccccc}
+    \toprule
+    Caso & \cod{pip} & \cod{base_O3} & \cod{if_O3} & \cod{if_O3} / \cod{base_O3} & Instrucciones & \cod{if_O3} / \cod{pip} \\
+    \midrule
+    1 & 17,85 s & 16,59 s & 12,73 s & 1,30x & $-$27,7\,\% & 1,40x \\
+    2 & 17,49 s & 16,45 s & 14,83 s & 1,11x & $-$13,3\,\% & 1,18x \\
+    3 & 24,94 s & 22,33 s & 18,43 s & 1,21x & $-$23,4\,\% & 1,35x \\
+    4 & 18,85 s & 18,16 s & 13,19 s & 1,38x & $-$28,4\,\% & 1,43x \\
+    5 & 19,06 s & 17,05 s & 12,80 s & 1,33x & $-$28,7\,\% & 1,49x \\
+    6 & 3,36 s & 3,11 s & 3,11 s & 1,00x & $-$0,4\,\% & 1,08x \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[barras, ylabel={Tiempo (s)}]
+      \addplot[fill=azul!85, draw=azul!70!black] coordinates {(1,17.85) (2,17.49) (3,24.94) (4,18.85) (5,19.06) (6,3.36)};
+      \addlegendentry{\cod{pip}}
+      \addplot[fill=naranja!85, draw=naranja!70!black] coordinates {(1,16.59) (2,16.45) (3,22.33) (4,18.16) (5,17.05) (6,3.11)};
+      \addlegendentry{\cod{base_O3}}
+      \addplot[fill=verde!85, draw=verde!70!black] coordinates {(1,12.73) (2,14.83) (3,18.43) (4,13.19) (5,12.80) (6,3.11)};
+      \addlegendentry{\cod{if_O3}}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Tiempo por caso en hexa3 con las tres versiones.}
+  \label{fig:ifcluster}
+\end{figure}
+
+\textbf{Factibilidad.} Alta: son cuatro líneas en un solo archivo y no cambian ningún resultado.
+
+\subsection{Por qué la versión compilada le gana al paquete de pip}
+\label{sec:pip}
+
+Antes de mirar los números conviene aclarar algo: el paquete de \cod{pip} no lo compilamos nosotros. Se instala ya compilado, tal como lo distribuyen los desarrolladores de msprime, así que no controlamos cómo se generó. \cod{base_O3}, en cambio, la compilamos en el cluster a partir del mismo código fuente (msprime 1.4.4, sin ningún cambio) y con las mismas opciones de optimización que declara el paquete oficial. Si comparás las dos, lo que cambia es la herramienta que tradujo el código C a código de máquina, no el código.
+
+\textbf{Lo que se midió.} La Tabla~\ref{tab:pipbase} resume los contadores de \cod{perf stat} de las dos versiones en hexa3 (media de tres corridas, las mismas mediciones de la Tabla~\ref{tab:ifcluster}). En los seis casos pasa lo mismo:
+\begin{itemize}
+  \item \cod{base_O3} tarda menos: es entre 1,04x y 1,12x más rápida.
+  \item \cod{base_O3} ejecuta \emph{más} instrucciones que \cod{pip}: entre un 4 y un 10\,\% más.
+  \item Aun así, usa menos ciclos de reloj (entre un 4 y un 11\,\% menos), porque ejecuta más instrucciones por ciclo: el IPC sube, por ejemplo, de 2,34 a 2,76 en el caso 1.
+\end{itemize}
+
+\begin{table}[H]
+  \centering
+  \caption{\cod{pip} contra \cod{base_O3} en hexa3 (media de 3 corridas de \cod{perf stat}). Las variaciones son de \cod{base_O3} respecto de \cod{pip}.}
+  \label{tab:pipbase}
+  \small
+  \begin{tabular}{cccccccc}
+    \toprule
+    Caso & \cod{pip} & \cod{base_O3} & Aceleración & Instrucciones & Ciclos & IPC \cod{pip} & IPC \cod{base_O3} \\
+    \midrule
+    1 & 17,85 s & 16,59 s & 1,08x & $+$9,7\,\% & $-$7,2\,\% & 2,34 & 2,76 \\
+    2 & 17,49 s & 16,45 s & 1,06x & $+$7,3\,\% & $-$6,1\,\% & 1,96 & 2,24 \\
+    3 & 24,94 s & 22,33 s & 1,12x & $+$8,9\,\% & $-$10,7\,\% & 2,06 & 2,51 \\
+    4 & 18,85 s & 18,16 s & 1,04x & $+$10,2\,\% & $-$3,9\,\% & 2,27 & 2,61 \\
+    5 & 19,06 s & 17,05 s & 1,12x & $+$10,3\,\% & $-$10,9\,\% & 2,20 & 2,72 \\
+    6 & 3,36 s & 3,11 s & 1,08x & $+$4,1\,\% & $-$7,2\,\% & 1,75 & 1,96 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Dos aclaraciones sobre la medición. Estos tiempos llevan encima el muestreo de \cod{perf record}, que se aplicó igual a las dos versiones. Y el paquete de \cod{pip} no se incluyó en la corrida sin muestreo (Tabla~\ref{tab:ltocluster}), así que para \cod{pip} solo tenemos los tiempos con \cod{perf}.
+
+\textbf{Lo que se deduce.} Lo que sigue no se midió directamente; sale de razonar sobre los datos anteriores.
+\begin{itemize}
+  \item Como el código fuente y las opciones de optimización son las mismas, la diferencia tiene que venir de cómo se compiló cada versión: el código de máquina que se ejecuta no es el mismo.
+  \item Que \cod{base_O3} haga más instrucciones y aun así tarde menos indica que su código de máquina aprovecha mejor el procesador: hace un poco más de trabajo, pero lo reparte mejor en cada ciclo. Contar instrucciones, entonces, no alcanza para comparar dos compilaciones distintas; hay que mirar el tiempo.
+  \item La mejora aparece en los seis casos, incluido el 6, que casi no realiza reconstrucciones del árbol de Fenwick. Eso sugiere que no se debe a una única función, sino a una diferencia general en el código generado.
+  \item No sabemos con qué entorno exacto se armó el paquete oficial, así que no podemos señalar qué detalle de la compilación produce la diferencia. Lo que sí queda claro es la consecuencia práctica: compilar msprime en la misma máquina donde se va a usar ya da una mejora de entre un 4 y un 12\,\%, antes de tocar el código.
+\end{itemize}
+
+Por eso, para medir el efecto de un cambio en el código, en este trabajo se compara siempre contra \cod{base_O3} y no contra \cod{pip}: así las dos versiones salen del mismo compilador y la diferencia que queda es la del cambio.
+
+\subsection{Inlining y optimización en tiempo de enlazado}
+\label{sec:prop-lto}
+
+\textbf{Propuesta.} Compilar msprime con LTO y \cod{-fno-semantic-interposition} (Tabla~\ref{tab:flagslto}), de modo que el compilador pueda integrar funciones entre archivos, como las de \cod{fenwick.c}, \cod{avl.c} o \cod{rate_map.c} llamadas desde \cod{msprime.c}.
+
+\begin{table}[H]
+  \centering
+  \caption{Opciones de compilación para LTO.}
+  \label{tab:flagslto}
+  \small
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{7.6cm}L}
+    \toprule
+    Variable & Valor & Propósito \\
+    \midrule
+    \cod{CFLAGS} & \cod{-O3 -DNDEBUG -fno-strict-overflow -flto -fno-semantic-interposition} & Las opciones del paquete oficial más LTO \\
+    \cod{LDFLAGS} & \cod{-flto -O3} & El código se genera al enlazar \\
+    \cod{LDSHARED} & \cod{gcc -shared} & Enlazar como el paquete oficial \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+El perfil de las copias en hexa3 muestra el efecto (Tabla~\ref{tab:fenwickcopias}): con LTO desaparece la entrada de la PLT de \cod{fenwick_increment}, y con \cod{-O3} la función queda además integrada en \cod{fenwick_rebuild} y deja de aparecer por separado.
+
+\textbf{Resultados.} Se midieron en hexa3 las ocho copias: sin cambios, con el cambio de la sección~\ref{sec:prop-if}, con LTO y con ambos, cada una compilada con \cod{-O3} y con \cod{-O2}. La Tabla~\ref{tab:ltocluster} muestra el tiempo de \cod{base_O3} y la aceleración de cada copia respecto de ella; la Tabla~\ref{tab:ltoinstr}, la variación de instrucciones; y las Figuras~\ref{fig:ltocluster} y~\ref{fig:ltoclusterO2}, los tiempos de las copias compiladas con \cod{-O3} y con \cod{-O2}.
+
+\begin{table}[H]
+  \centering
+  \caption{Aceleración respecto de \cod{base_O3} en hexa3.}
+  \label{tab:ltocluster}
+  \small
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{ccccccccc}
+    \toprule
+    & \cod{base_O3} & \cod{if_O3} & \cod{lto_O3} & \cod{if_lto_O3} & \cod{base_O2} & \cod{if_O2} & \cod{lto_O2} & \cod{if_lto_O2} \\
+    Caso & (s) & & & & & & & \\
+    \midrule
+    1 & 16,63 & 1,31x & 1,28x & 1,40x & 0,99x & 1,33x & 1,11x & 1,41x \\
+    2 & 16,57 & 1,11x & 1,17x & 1,21x & 1,01x & 1,11x & 1,10x & 1,20x \\
+    3 & 22,39 & 1,21x & 1,22x & 1,30x & 0,99x & 1,24x & 1,09x & 1,29x \\
+    4 & 17,36 & 1,31x & 1,30x & 1,41x & 1,00x & 1,35x & 1,11x & 1,41x \\
+    5 & 16,94 & 1,32x & 1,30x & 1,43x & 1,00x & 1,36x & 1,12x & 1,43x \\
+    6 & 3,21 & 1,02x & 1,11x & 1,12x & 1,03x & 1,04x & 1,10x & 1,10x \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Variación de instrucciones de usuario respecto de \cod{base_O3} en hexa3.}
+  \label{tab:ltoinstr}
+  \small
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{cccccccc}
+    \toprule
+    Caso & \cod{if_O3} & \cod{lto_O3} & \cod{if_lto_O3} & \cod{base_O2} & \cod{if_O2} & \cod{lto_O2} & \cod{if_lto_O2} \\
+    \midrule
+    1 & $-$27,7\,\% & $-$31,9\,\% & $-$34,4\,\% & +0,6\,\% & $-$24,6\,\% & $-$4,8\,\% & $-$27,5\,\% \\
+    2 & $-$13,3\,\% & $-$22,4\,\% & $-$23,7\,\% & +1,3\,\% & $-$10,8\,\% & $-$6,7\,\% & $-$17,6\,\% \\
+    3 & $-$23,4\,\% & $-$28,3\,\% & $-$30,5\,\% & +0,8\,\% & $-$20,4\,\% & $-$4,8\,\% & $-$23,9\,\% \\
+    4 & $-$28,5\,\% & $-$32,3\,\% & $-$35,0\,\% & +0,8\,\% & $-$25,1\,\% & $-$5,0\,\% & $-$28,2\,\% \\
+    5 & $-$28,6\,\% & $-$32,6\,\% & $-$35,2\,\% & +0,7\,\% & $-$25,4\,\% & $-$5,0\,\% & $-$28,5\,\% \\
+    6 & $-$0,3\,\% & $-$9,5\,\% & $-$9,6\,\% & +1,2\,\% & +0,9\,\% & $-$5,2\,\% & $-$5,5\,\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[barras, bar width=6pt, ylabel={Tiempo (s)}]
+      \addplot[fill=naranja!85, draw=naranja!70!black] coordinates {(1,16.63) (2,16.57) (3,22.39) (4,17.36) (5,16.94) (6,3.21)};
+      \addlegendentry{\cod{base_O3}}
+      \addplot[fill=verde!85, draw=verde!70!black] coordinates {(1,12.73) (2,14.96) (3,18.52) (4,13.29) (5,12.85) (6,3.14)};
+      \addlegendentry{\cod{if_O3}}
+      \addplot[fill=violeta!85, draw=violeta!70!black] coordinates {(1,12.97) (2,14.18) (3,18.39) (4,13.40) (5,13.04) (6,2.89)};
+      \addlegendentry{\cod{lto_O3}}
+      \addplot[fill=rojo!85, draw=rojo!70!black] coordinates {(1,11.87) (2,13.67) (3,17.16) (4,12.29) (5,11.81) (6,2.86)};
+      \addlegendentry{\cod{if_lto_O3}}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Tiempo por caso en hexa3 de las copias compiladas con \cod{-O3}.}
+  \label{fig:ltocluster}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[barras, bar width=6pt, ylabel={Tiempo (s)}]
+      \addplot[fill=naranja!85, draw=naranja!70!black] coordinates {(1,16.77) (2,16.46) (3,22.59) (4,17.42) (5,17.00) (6,3.11)};
+      \addlegendentry{\cod{base_O2}}
+      \addplot[fill=verde!85, draw=verde!70!black] coordinates {(1,12.47) (2,14.87) (3,18.12) (4,12.90) (5,12.44) (6,3.09)};
+      \addlegendentry{\cod{if_O2}}
+      \addplot[fill=violeta!85, draw=violeta!70!black] coordinates {(1,14.96) (2,15.06) (3,20.47) (4,15.61) (5,15.12) (6,2.93)};
+      \addlegendentry{\cod{lto_O2}}
+      \addplot[fill=rojo!85, draw=rojo!70!black] coordinates {(1,11.82) (2,13.85) (3,17.29) (4,12.33) (5,11.83) (6,2.93)};
+      \addlegendentry{\cod{if_lto_O2}}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Tiempo por caso en hexa3 de las copias compiladas con \cod{-O2}.}
+  \label{fig:ltoclusterO2}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{LTO por sí sola} reduce el tiempo entre 1,17x y 1,30x en los casos 1 a 5, con entre un 22 y un 33\,\% menos de instrucciones. Es la única de las optimizaciones que también mejora el caso 6 (1,11x), porque además de la llamada de la reconstrucción resuelve otras llamadas entre archivos de la biblioteca.
+  \item \textbf{LTO junto con el cambio de la sección~\ref{sec:prop-if}} es la combinación más rápida: entre 1,21x y 1,43x en los casos 1 a 5, y 1,12x en el caso 6. Las ganancias no se suman, porque ambas atacan en parte el mismo costo: en el caso 1, el cambio solo da 1,31x, LTO sola 1,28x y las dos juntas 1,40x.
+  \item \textbf{\cod{-O2} frente a \cod{-O3}.} Sin cambios en el código, las dos opciones dan tiempos prácticamente iguales. Con el cambio de la sección~\ref{sec:prop-if}, \cod{-O2} resulta apenas más rápida (hasta un 3\,\%). Con LTO, en cambio, \cod{-O2} pierde la mayor parte de la ganancia (entre 1,09x y 1,12x), porque reduce las instrucciones solo alrededor de un 5\,\% en los casos 1 a 5, frente a un 22 a 33\,\% con \cod{-O3}; el perfil lo explica: con \cod{-O2}, LTO elimina el paso por la PLT pero no integra \cod{fenwick_increment} en el bucle de la reconstrucción, que sigue apareciendo como función aparte con el 19,8\,\% del tiempo del caso 1 (Tabla~\ref{tab:fenwickcopias}). Con el cambio y LTO juntos, ambas opciones dan lo mismo.
+  \item \textbf{Variabilidad.} Entre las tres rondas, los tiempos de cada copia variaron menos de 0,3 s, salvo una ronda de \cod{base_O2} en el caso 1.
+\end{itemize}
+
+La Tabla~\ref{tab:fenwickcopias} muestra, para el caso 1, el tiempo propio de las funciones del árbol de Fenwick en el perfil de cada copia, obtenido con el mismo procedimiento que el perfil del código original (sección~\ref{sec:perfilcluster}).
+
+\begin{table}[H]
+  \centering
+  \caption{Funciones del árbol de Fenwick en el perfil del caso 1 en hexa3 (tiempo propio; --- indica que la función no aparece). El tiempo es la media de 3 corridas de \cod{perf stat} durante el perfilado.}
+  \label{tab:fenwickcopias}
+  \small
+  \begin{tabular}{lcccc}
+    \toprule
+    Copia & Tiempo (s) & \cod{fenwick_rebuild} & \cod{fenwick_increment} & \cod{fenwick_increment@plt} \\
+    \midrule
+    \cod{base_O3} & 16,58 & 19,2\,\% & 19,4\,\% & 2,8\,\% \\
+    \cod{base_O2} & 16,69 & 16,7\,\% & 20,7\,\% & 2,5\,\% \\
+    \cod{if_O3} & 12,73 & 17,9\,\% & 2,0\,\% & 0,0\,\% \\
+    \cod{if_O2} & 12,38 & 13,8\,\% & 2,2\,\% & 0,1\,\% \\
+    \cod{lto_O3} & 12,94 & 24,4\,\% & --- & --- \\
+    \cod{lto_O2} & 14,85 & 17,9\,\% & 19,8\,\% & --- \\
+    \cod{if_lto_O3} & 11,77 & 15,4\,\% & --- & --- \\
+    \cod{if_lto_O2} & 11,77 & 14,2\,\% & 1,5\,\% & --- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Sin cambios}, con \cod{-O3} y con \cod{-O2}, el tiempo se reparte entre \cod{fenwick_rebuild} y \cod{fenwick_increment}, que se llama a través de la PLT.
+  \item \textbf{Con el cambio de la sección~\ref{sec:prop-if}}, \cod{fenwick_increment} baja a alrededor del 2\,\%: solo se la llama cuando hay algo que sumar.
+  \item \textbf{Con LTO y \cod{-O3}}, \cod{fenwick_increment} queda integrada en \cod{fenwick_rebuild}, que pasa a concentrar todo el costo de la reconstrucción.
+  \item \textbf{Con LTO y \cod{-O2}}, desaparece la PLT, pero \cod{fenwick_increment} sigue siendo una función aparte con casi el mismo peso que sin LTO; por eso \cod{lto_O2} gana mucho menos que \cod{lto_O3}.
+\end{itemize}
+
+\textbf{Factibilidad.} Alta desde el punto de vista técnico, ya que no requiere cambios en el código, aunque implica modificar la forma en que se construye el paquete. Conviene usarla con \cod{-O3}: con \cod{-O2} pierde la mayor parte de la ganancia.
+
+\subsection{Transformaciones aritméticas en la expansión del árbol}
+\label{sec:prop-mod}
+
+\textbf{Propuesta.} En \cod{fenwick_expand} (\cod{lib/fenwick.c}), reemplazar \texttt{while (n \% 2 == 0)} por \cod{while ((n & 1) == 0)} y \cod{k *= 2} por \cod{k <<= 1}.
+
+\textbf{Evaluación.} El código de máquina no cambia: compilando \cod{fenwick.c} con y sin el cambio en \cod{-O0}, \cod{-O2} y \cod{-O3}, el resultado es idéntico en los tres niveles, lo que también se verificó en Compiler Explorer~\cite{godbolt}. Como \cod{n} y \cod{k} son enteros sin signo (\cod{size_t}), \texttt{x \% 2} y \cod{x & 1} dan siempre lo mismo, al igual que \cod{x * 2} y \cod{x << 1}, y GCC ya aplica esas transformaciones: la representación interna generada con \cod{-fdump-tree-original} contiene \cod{(n & 1) == 0}, por una regla de \cod{gcc/match.pd}, y la multiplicación por una constante se resuelve con corrimientos y sumas en \cod{gcc/expmed.cc}~\cite{gccsrc}. Con un entero con signo no sería equivalente: \texttt{-3 \% 2} da $-1$. Además, se ejecutó un programa de prueba con 45\,003 expansiones del árbol y los seis casos completos, con resultados idénticos; en los seis casos \cod{fenwick_expand} ni siquiera se ejecuta, porque solo se llama cuando msprime se queda sin lugar para segmentos.
+
+\textbf{Conclusión.} El cambio no aporta mejora, ya que el compilador lo realiza por su cuenta. Se documenta para que trabajos futuros no repitan la prueba.
+
+\subsection{Paralelización con OpenMP}
+\label{sec:prop-openmp}
+
+Se analizó en qué niveles de msprime podría aplicarse OpenMP sin modificar demasiado el código.
+
+\textbf{Análisis por nivel}:
+\begin{itemize}
+  \item \textbf{Dentro de un evento:} no conviene, porque el costo de coordinar los hilos es del mismo orden que el trabajo de un evento, y cada evento depende del estado que dejó el anterior.
+  \item \textbf{La reconstrucción del árbol de Fenwick:} cada suma depende de las anteriores; repartirla requiere otro algoritmo (sumas prefijas en paralelo), que cambia el orden de las sumas y el redondeo. El cambio de la sección~\ref{sec:prop-if} elimina la mayor parte de ese costo sin hilos.
+\end{itemize}
+
+
+\textbf{Propuesta: simular las réplicas en paralelo dentro de msprime.} Las réplicas son independientes entre sí, por lo que constituyen el nivel natural de paralelismo; es el mismo que aprovecha \cod{mspar} con MPI para \cod{ms}~\cite{montemuino2014}. Según lo conversado con el tutor, es la opción más conveniente para comenzar, por ofrecer una buena aceleración con un esfuerzo bajo. La propuesta consiste en:
+\begin{itemize}
+  \item \textbf{En la extensión en C} (\cod{_msprimemodule.c}): una función que reciba un lote de réplicas y las reparta entre hilos con \texttt{\#pragma omp parallel for}.
+  \item \textbf{En la interfaz de Python} (\cod{ancestry.py}): un parámetro \cod{num_threads} en \cod{sim_ancestry} que active este camino, y una semilla por réplica derivada de la semilla del usuario, de modo que cada réplica sea reproducible. Las \emph{tree sequences} se entregarían en el mismo orden que hoy.
+  \item \textbf{Consideraciones.} Los resultados no serían idénticos a los de la ejecución secuencial, que usa una única secuencia aleatoria para todas las réplicas, pero sí equivalentes estadísticamente; habría que verificar que no dependan de la cantidad de hilos, ya que msprime reutiliza el simulador entre réplicas. La parte de Python de cada réplica seguiría siendo secuencial. Sin el parámetro, msprime se comportaría exactamente como hoy.
+\end{itemize}
+
+% ------------------------------------------------------------------
+\section{Conclusiones}
+\label{sec:conclusiones}
+
+En esta PPS se perfiló msprime de forma sistemática sobre seis cargas de trabajo representativas, traducidas de los casos de prueba de \cod{mspar} y validadas contra \cod{mspms}. El perfilado se realizó en el cluster del III-LIDI, con un nodo reservado que permitió obtener tiempos estables.
+
+El diagnóstico muestra que los cuellos de botella dependen del tipo de carga. En las cargas de muchas réplicas pequeñas, una parte importante del tiempo se destina a reconstruir en cada réplica un árbol de Fenwick del que se usa solo una pequeña parte, con una llamada a función por posición; a esto se suman la inicialización de memoria y la capa de Python de cada réplica. En la carga de pocas réplicas grandes predominan los árboles AVL, el mapa de recombinación y la fusión de linajes.
+
+Entre las propuestas evaluadas, evitar las llamadas vacías en la reconstrucción del árbol es un cambio de cuatro líneas que no altera los resultados y que en el cluster redujo el tiempo entre 1,11x y 1,32x en los casos de muchas réplicas. LTO, sin modificar el código, lo redujo entre 1,17x y 1,30x y es la única optimización que también mejora el caso de pocas réplicas grandes; la combinación de ambas fue la más rápida, entre 1,21x y 1,43x. Compilar con \cod{-O2} en lugar de \cod{-O3} no cambia el resultado del código original, pero con LTO pierde la mayor parte de la ganancia. La transformación aritmética propuesta no aporta mejora, porque el compilador ya la realiza. En cuanto a OpenMP, el análisis indica que dentro de la simulación el costo de coordinar los hilos es comparable al trabajo disponible, y que la opción más prometedora es simular las réplicas en paralelo.
+
+Además de los resultados técnicos, el trabajo permitió adquirir experiencia en el uso de herramientas de perfilado a nivel de Python y de código nativo, en la interpretación de contadores de hardware, en el diseño de experimentos controlados y reproducibles, y en el uso de un cluster de cómputo a través de un gestor de recursos.
+
+% ------------------------------------------------------------------
+\begin{thebibliography}{99}
+\addcontentsline{toc}{section}{Referencias}
+
+\bibitem{hudson2002}
+R.~R. Hudson.
+\newblock Generating samples under a Wright--Fisher neutral model of genetic variation.
+\newblock \emph{Bioinformatics}, 18(2):337--338, 2002.
+\newblock \url{https://doi.org/10.1093/bioinformatics/18.2.337}.
+
+\bibitem{kelleher2016}
+J.~Kelleher, A.~M. Etheridge y G.~McVean.
+\newblock Efficient coalescent simulation and genealogical analysis for large sample sizes.
+\newblock \emph{PLoS Computational Biology}, 12(5):e1004842, 2016.
+\newblock \url{https://doi.org/10.1371/journal.pcbi.1004842}.
+
+\bibitem{baumdicker2022}
+F.~Baumdicker et~al.
+\newblock Efficient ancestry and mutation simulation with msprime 1.0.
+\newblock \emph{Genetics}, 220(3):iyab229, 2022.
+\newblock \url{https://doi.org/10.1093/genetics/iyab229}.
+
+\bibitem{msprimedocs}
+Documentación de msprime.
+\newblock \url{https://tskit.dev/msprime/docs/stable/}.
+
+\bibitem{fenwick1994}
+P.~M. Fenwick.
+\newblock A new data structure for cumulative frequency tables.
+\newblock \emph{Software: Practice and Experience}, 24(3):327--336, 1994.
+\newblock \url{https://doi.org/10.1002/spe.4380240306}.
+
+\bibitem{montemuino2014}
+C.~Montemuiño, A.~Espinosa, J.-C. Moure, G.~Vera-Rodríguez, S.~Ramos-Onsins y P.~Hernández Budé.
+\newblock msPar: A parallel coalescent simulator.
+\newblock En \emph{Euro-Par 2013: Parallel Processing Workshops}, volumen 8374 de \emph{Lecture Notes in Computer Science}, pp.~321--330. Springer, 2014.
+\newblock \url{https://doi.org/10.1007/978-3-642-54420-0_32}.
+
+\bibitem{mspar}
+C.~Montemuiño.
+\newblock mspar: versión paralela de \cod{ms} con MPI (código fuente).
+\newblock \url{https://github.com/cmontemuino/mspar}.
+
+\bibitem{perf}
+perf: Linux profiling with performance counters.
+\newblock \url{https://perf.wiki.kernel.org}.
+
+\bibitem{gcclto}
+GCC Wiki: Link Time Optimization.
+\newblock \url{https://gcc.gnu.org/wiki/LinkTimeOptimization}.
+
+\bibitem{gccsrc}
+Código fuente de GCC: \cod{gcc/match.pd} y \cod{gcc/expmed.cc}.
+\newblock \url{https://github.com/gcc-mirror/gcc/tree/releases/gcc-14.2.0/gcc}.
+
+\bibitem{godbolt}
+Compiler Explorer.
+\newblock \url{https://godbolt.org}.
+
+\bibitem{c11}
+ISO/IEC 9899:2011 (C11), borrador N1570.
+\newblock \url{https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf}.
+
+\bibitem{openmp}
+OpenMP Architecture Review Board.
+\newblock OpenMP Application Programming Interface.
+\newblock \url{https://www.openmp.org/specifications/}.
+
+\bibitem{amdahl1967}
+G.~M. Amdahl.
+\newblock Validity of the single processor approach to achieving large scale computing capabilities.
+\newblock En \emph{Proceedings of the AFIPS Spring Joint Computer Conference}, pp.~483--485, 1967.
+\newblock \url{https://doi.org/10.1145/1465482.1465560}.
+
+\bibitem{repo}
+F.~Caltabiano Folino.
+\newblock msprime-benchmarks.
+\newblock \url{https://github.com/FedeCF03/msprime-benchmarks}.
+
+\end{thebibliography}
+
+\end{document}
