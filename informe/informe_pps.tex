@@ -550,9 +550,9 @@ A partir del diagnóstico se formularon propuestas de optimización. Para cada u
 \end{lstlisting}
 El comportamiento es idéntico: cuando el valor es cero, el código original escribía un cero donde ya había un cero y \cod{fenwick_increment} retornaba sin modificar el árbol. Otras dos alternativas atacan la misma causa: compilar con \cod{-fno-semantic-interposition} para permitir el \emph{inlining}, y forzar el \emph{inlining} con una copia \cod{static inline} de la función. Se eligió el \cod{if} por ser el cambio más simple.
 
-\textbf{Resultados.} La Tabla~\ref{tab:ifcluster} y la Figura~\ref{fig:ifcluster} muestran los tiempos en hexa3. La ganancia del cambio corresponde a la comparación entre \cod{if_O3} y \cod{base_O3}: entre 1,11x y 1,38x en los casos 1 a 5, sin cambios en el caso 6, que casi no realiza reconstrucciones. La copia \cod{base_O3} resultó entre un 4 y un 12\,\% más rápida que el paquete oficial aunque ejecuta alrededor de un 10\,\% más de instrucciones, con un IPC mayor (2,76 frente a 2,34 en el caso 1); la diferencia se debe al compilador. En el caso 1, el cambio elimina 72\,200 millones de instrucciones respecto de \cod{base_O3}. La medición sin el muestreo de \cod{perf}, con las copias intercaladas (Tabla~\ref{tab:ltocluster}), da valores consistentes: entre 1,11x y 1,32x en los casos 1 a 5, y 1,02x en el caso 6.
+\textbf{Resultados.} La Tabla~\ref{tab:ifcluster} y la Figura~\ref{fig:ifcluster} muestran los tiempos en hexa3. La ganancia del cambio corresponde a la comparación entre \cod{if_O3} y \cod{base_O3}: entre 1,11x y 1,38x en los casos 1 a 5, sin cambios en el caso 6, que casi no realiza reconstrucciones. La copia \cod{base_O3} resultó entre un 4 y un 12\,\% más rápida que el paquete oficial aunque ejecuta alrededor de un 10\,\% más de instrucciones, con un IPC mayor (2,76 frente a 2,34 en el caso 1); la diferencia se debe al compilador (sección~\ref{sec:pip}). En el caso 1, el cambio elimina 72\,200 millones de instrucciones respecto de \cod{base_O3}. La medición sin el muestreo de \cod{perf}, con las copias intercaladas (Tabla~\ref{tab:ltocluster}), da valores consistentes: entre 1,11x y 1,32x en los casos 1 a 5, y 1,02x en el caso 6.
 
-\textbf{Por qué la copia compilada es más rápida que el paquete oficial.} El paquete de \cod{pip} no se compiló en este trabajo: se instala ya compilado, tal como lo distribuyen los desarrolladores de msprime. \cod{base_O3}, en cambio, se compiló en el cluster a partir del mismo código fuente y con las mismas opciones de optimización, de modo que lo único que cambia es el compilador que generó cada una.
+La sección~\ref{sec:pip} explica por qué \cod{base_O3} es más rápida que el paquete de \cod{pip} sin cambiar una sola línea del código.
 
 \begin{table}[H]
   \centering
@@ -590,6 +590,49 @@ El comportamiento es idéntico: cuando el valor es cero, el código original esc
 \end{figure}
 
 \textbf{Factibilidad.} Alta: son cuatro líneas en un solo archivo y no cambian ningún resultado.
+
+\subsection{Por qué la versión compilada le gana al paquete de pip}
+\label{sec:pip}
+
+Antes de mirar los números conviene aclarar algo: el paquete de \cod{pip} no lo compilamos nosotros. Se instala ya compilado, tal como lo distribuyen los desarrolladores de msprime, así que no controlamos cómo se generó. \cod{base_O3}, en cambio, la compilamos en el cluster a partir del mismo código fuente (msprime 1.4.4, sin ningún cambio) y con las mismas opciones de optimización que declara el paquete oficial. Si comparás las dos, lo que cambia es la herramienta que tradujo el código C a código de máquina, no el código.
+
+\textbf{Lo que se midió.} La Tabla~\ref{tab:pipbase} resume los contadores de \cod{perf stat} de las dos versiones en hexa3 (media de tres corridas, las mismas mediciones de la Tabla~\ref{tab:ifcluster}). En los seis casos pasa lo mismo:
+\begin{itemize}
+  \item \cod{base_O3} tarda menos: es entre 1,04x y 1,12x más rápida.
+  \item \cod{base_O3} ejecuta \emph{más} instrucciones que \cod{pip}: entre un 4 y un 10\,\% más.
+  \item Aun así, usa menos ciclos de reloj (entre un 4 y un 11\,\% menos), porque ejecuta más instrucciones por ciclo: el IPC sube, por ejemplo, de 2,34 a 2,76 en el caso 1.
+\end{itemize}
+
+\begin{table}[H]
+  \centering
+  \caption{\cod{pip} contra \cod{base_O3} en hexa3 (media de 3 corridas de \cod{perf stat}). Las variaciones son de \cod{base_O3} respecto de \cod{pip}.}
+  \label{tab:pipbase}
+  \small
+  \begin{tabular}{cccccccc}
+    \toprule
+    Caso & \cod{pip} & \cod{base_O3} & Aceleración & Instrucciones & Ciclos & IPC \cod{pip} & IPC \cod{base_O3} \\
+    \midrule
+    1 & 17,85 s & 16,59 s & 1,08x & $+$9,7\,\% & $-$7,2\,\% & 2,34 & 2,76 \\
+    2 & 17,49 s & 16,45 s & 1,06x & $+$7,3\,\% & $-$6,1\,\% & 1,96 & 2,24 \\
+    3 & 24,94 s & 22,33 s & 1,12x & $+$8,9\,\% & $-$10,7\,\% & 2,06 & 2,51 \\
+    4 & 18,85 s & 18,16 s & 1,04x & $+$10,2\,\% & $-$3,9\,\% & 2,27 & 2,61 \\
+    5 & 19,06 s & 17,05 s & 1,12x & $+$10,3\,\% & $-$10,9\,\% & 2,20 & 2,72 \\
+    6 & 3,36 s & 3,11 s & 1,08x & $+$4,1\,\% & $-$7,2\,\% & 1,75 & 1,96 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Dos aclaraciones sobre la medición. Estos tiempos llevan encima el muestreo de \cod{perf record}, que se aplicó igual a las dos versiones. Y el paquete de \cod{pip} no se incluyó en la corrida sin muestreo (Tabla~\ref{tab:ltocluster}), así que para \cod{pip} solo tenemos los tiempos con \cod{perf}.
+
+\textbf{Lo que se deduce.} Lo que sigue no se midió directamente; sale de razonar sobre los datos anteriores.
+\begin{itemize}
+  \item Como el código fuente y las opciones de optimización son las mismas, la diferencia tiene que venir de cómo se compiló cada versión: el código de máquina que se ejecuta no es el mismo.
+  \item Que \cod{base_O3} haga más instrucciones y aun así tarde menos indica que su código de máquina aprovecha mejor el procesador: hace un poco más de trabajo, pero lo reparte mejor en cada ciclo. Contar instrucciones, entonces, no alcanza para comparar dos compilaciones distintas; hay que mirar el tiempo.
+  \item La mejora aparece en los seis casos, incluido el 6, que casi no realiza reconstrucciones del árbol de Fenwick. Eso sugiere que no se debe a una única función, sino a una diferencia general en el código generado.
+  \item No sabemos con qué entorno exacto se armó el paquete oficial, así que no podemos señalar qué detalle de la compilación produce la diferencia. Lo que sí queda claro es la consecuencia práctica: compilar msprime en la misma máquina donde se va a usar ya da una mejora de entre un 4 y un 12\,\%, antes de tocar el código.
+\end{itemize}
+
+Por eso, para medir el efecto de un cambio en el código, en este trabajo se compara siempre contra \cod{base_O3} y no contra \cod{pip}: así las dos versiones salen del mismo compilador y la diferencia que queda es la del cambio.
 
 \subsection{Inlining y optimización en tiempo de enlazado}
 \label{sec:prop-lto}
